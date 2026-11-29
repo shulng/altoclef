@@ -1,0 +1,65 @@
+package adris.altoclef.trackers;
+
+import adris.altoclef.AltoClef;
+import adris.altoclef.util.Dimension;
+import adris.altoclef.util.helpers.WorldHelper;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+public class MiscBlockTracker {
+   private final AltoClef mod;
+   private final Map<Dimension, BlockPos> lastNetherPortalsUsed = new HashMap<>();
+   private Dimension lastDimension;
+   private boolean newDimensionTriggered;
+
+   public MiscBlockTracker(AltoClef mod) {
+      this.mod = mod;
+   }
+
+   public void tick() {
+      if (WorldHelper.getCurrentDimension() != this.lastDimension) {
+         this.lastDimension = WorldHelper.getCurrentDimension();
+         this.newDimensionTriggered = true;
+      }
+
+      if (AltoClef.inGame() && this.newDimensionTriggered) {
+         for (BlockPos check : WorldHelper.scanRegion(this.mod.getPlayer().blockPosition().offset(-1, -1, -1), this.mod.getPlayer().blockPosition().offset(1, 1, 1))) {
+            Block currentBlock = this.mod.getWorld().getBlockState(check).getBlock();
+            if (currentBlock == Blocks.NETHER_PORTAL) {
+               while (check.getY() > 0 && this.mod.getWorld().getBlockState(check.below()).getBlock() == Blocks.NETHER_PORTAL) {
+                  check = check.below();
+               }
+
+               BlockPos below = check.below();
+               if (WorldHelper.isSolidBlock(below)) {
+                  this.lastNetherPortalsUsed.put(WorldHelper.getCurrentDimension(), check);
+                  this.newDimensionTriggered = false;
+               }
+               break;
+            }
+         }
+      }
+   }
+
+   public void reset() {
+      this.lastNetherPortalsUsed.clear();
+   }
+
+   public Optional<BlockPos> getLastUsedNetherPortal(Dimension dimension) {
+      if (this.lastNetherPortalsUsed.containsKey(dimension)) {
+         BlockPos portalPos = this.lastNetherPortalsUsed.get(dimension);
+         if (this.mod.getChunkTracker().isChunkLoaded(portalPos) && !this.mod.getBlockScanner().isBlockAtPosition(portalPos, Blocks.NETHER_PORTAL)) {
+            this.lastNetherPortalsUsed.remove(dimension);
+            return Optional.empty();
+         } else {
+            return Optional.ofNullable(portalPos);
+         }
+      } else {
+         return Optional.empty();
+      }
+   }
+}

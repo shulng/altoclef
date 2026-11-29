@@ -1,0 +1,69 @@
+plugins {
+    id 'fabric-loom' version '1.19.6'
+}
+
+version = "0.19-26.3"
+group = "adris.altoclef"
+
+base {
+    archivesName = "altoclef"
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = "FabricMC"
+        url = "https://maven.fabricmc.net/"
+    }
+    maven {
+        name = 'babbaj-repo'
+        url = 'https://babbaj.github.io/maven/'
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:26.3"
+    // Minecraft 26.3 ships unobfuscated: no client_mappings jar exists, so
+    // use an empty identity mapping (official == named) with fallback.
+    mappings loom.layered {
+        mappings(file("identity-263.tiny")) {
+            fallbackNamespaces("official", "named")
+        }
+    }
+
+    modImplementation "net.fabricmc:fabric-loader:0.20.1"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:0.167.0+26.3"
+
+    include(implementation("com.fasterxml.jackson.core:jackson-core:2.16.0"))
+    include(implementation("com.fasterxml.jackson.core:jackson-annotations:2.16.0"))
+    include(implementation("com.fasterxml.jackson.core:jackson-databind:2.16.0"))
+
+    implementation 'dev.babbaj:nether-pathfinder:1.5'
+
+    // Prebuilt Baritone for MC 26.3 (cabaletta v1.20.0 release).
+    // Override with -PbaritoneJar=/path/to/baritone-unoptimized-fabric-1.20.0.jar
+    def baritoneJar = findProperty('baritoneJar') ?: "${rootProject.projectDir}/../baritone-26.3/dist/baritone-unoptimized-fabric-1.20.0.jar"
+    modImplementation files(baritoneJar)
+
+    include(implementation(annotationProcessor("io.github.llamalad7:mixinextras-fabric:0.3.5")))
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = "UTF-8"
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "mcVersion", "26.3"
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version,
+                "mcVersion": "26.3"
+    }
+}

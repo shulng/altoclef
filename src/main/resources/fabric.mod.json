@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "altoclef",
+  "version": "${version}",
+  "name": "Alto Clef",
+  "description": "Plays Block Game",
+  "authors": [
+    "TacoTechnica",
+    "James Green",
+    "Marvion Kirito",
+    "MiranCZ"
+  ],
+  "contact": {
+    "homepage": "https://github.com/MiranCZ/altoclef",
+    "sources": "https://github.com/MiranCZ/altoclef"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "adris.altoclef.AltoClef"
+    ]
+  },
+  "mixins": [
+    "altoclef.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": ">=0.167.0+26.3",
+    "minecraft": "~26.3",
+    "java": ">=21",
+    "baritone": "*"
+  }
+}

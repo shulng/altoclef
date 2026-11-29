@@ -1,0 +1,49 @@
+package adris.altoclef.tasks.entity;
+
+import adris.altoclef.AltoClef;
+import adris.altoclef.Debug;
+import adris.altoclef.tasksystem.Task;
+import java.util.Optional;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.item.Items;
+
+public class ShearSheepTask extends AbstractDoToEntityTask {
+   public ShearSheepTask() {
+      super(0.0, -1.0, -1.0);
+   }
+
+   @Override
+   protected boolean isSubEqual(AbstractDoToEntityTask other) {
+      return other instanceof ShearSheepTask;
+   }
+
+   @Override
+   protected Task onEntityInteract(AltoClef mod, Entity entity) {
+      if (!mod.getItemStorage().hasItem(Items.SHEARS)) {
+         Debug.logWarning("Failed to shear sheep because you have no shears.");
+         return null;
+      }
+
+      if (mod.getSlotHandler().forceEquipItem(Items.SHEARS)) {
+         mod.getController().interact(mod.getPlayer(), entity, new EntityHitResult(entity), InteractionHand.MAIN_HAND);
+      }
+
+      return null;
+   }
+
+   @Override
+   protected Optional<Entity> getEntityTarget(AltoClef mod) {
+      return mod.getEntityTracker()
+         .getClosestEntity(
+            mod.getPlayer().position(), entity -> !(entity instanceof Sheep sheep) ? false : sheep.readyForShearing(), Sheep.class
+         );
+   }
+
+   @Override
+   protected String toDebugString() {
+      return "Shearing Sheep";
+   }
+}

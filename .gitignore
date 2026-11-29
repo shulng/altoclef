@@ -1,0 +1,15 @@
+/.gradle/
+/build/
+/run/
+/out/
+
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+*.bat
+!gradlew.bat
+
+/altoclef_settings.json
+/config/
+/altoclef/
+/baritone/
