@@ -18,9 +18,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.BlastFurnaceScreen;
+import net.minecraft.client.gui.screens.inventory.BrewingStandScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
 import net.minecraft.client.gui.screens.inventory.FurnaceScreen;
 import net.minecraft.client.gui.screens.inventory.HopperScreen;
 import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
@@ -78,18 +81,45 @@ public class ContainerSubTracker extends Tracker {
          || block instanceof ShulkerBoxBlock
          || block instanceof DispenserBlock
          || block instanceof BarrelBlock) {
-         this.lastBlockPosInteraction = pos;
+         this.lastBlockPosInteraction = this.normalizeContainerPos(pos);
          this.lastBlockInteraction = block;
       }
    }
 
    private void onScreenOpenFirstTick(Screen screen) {
-      this.containerOpen = screen instanceof FurnaceScreen
+      if (!isContainerScreen(screen)) {
+         this.onScreenClose();
+         return;
+      }
+
+      this.containerOpen = true;
+   }
+
+   private static boolean isContainerScreen(Screen screen) {
+      return screen instanceof FurnaceScreen
          || screen instanceof ContainerScreen
          || screen instanceof SmokerScreen
          || screen instanceof BlastFurnaceScreen
+         || screen instanceof DispenserScreen
+         || screen instanceof BrewingStandScreen
          || screen instanceof HopperScreen
          || screen instanceof ShulkerBoxScreen;
+   }
+
+   private BlockPos normalizeContainerPos(BlockPos pos) {
+      if (this.mod.getWorld() == null) {
+         return pos;
+      }
+
+      BlockState state = this.mod.getWorld().getBlockState(pos);
+      if (state.getBlock() instanceof ChestBlock) {
+         BlockPos leftChest = WorldHelper.getChestLeft(pos);
+         if (leftChest != null) {
+            return leftChest;
+         }
+      }
+
+      return pos;
    }
 
    private void onScreenClose() {
@@ -101,12 +131,22 @@ public class ContainerSubTracker extends Tracker {
 
    public void onServerTick() {
       if (Minecraft.getInstance().player != null) {
+         Gui gui = Minecraft.getInstance().gui;
+         if (gui == null || !isContainerScreen(gui.screen())) {
+            if (this.containerOpen) {
+               this.onScreenClose();
+            }
+
+            return;
+         }
+
+         this.containerOpen = true;
          if (this.containerOpen
             && this.lastBlockPosInteraction == null
             && this.lastBlockInteraction == null
             && Minecraft.getInstance().hitResult instanceof BlockHitResult bhit) {
             Debug.logWarning("Screen open but no block interaction detected, using the block we're currently looking at.");
-            this.lastBlockPosInteraction = bhit.getBlockPos();
+            this.lastBlockPosInteraction = this.normalizeContainerPos(bhit.getBlockPos());
             this.lastBlockInteraction = this.mod.getWorld().getBlockState(this.lastBlockPosInteraction).getBlock();
          }
 
@@ -164,13 +204,24 @@ public class ContainerSubTracker extends Tracker {
    }
 
    public Optional<ContainerCache> getContainerAtPosition(Dimension dimension, BlockPos pos) {
-      Optional<ContainerCache> cache = Optional.ofNullable(this.containerCaches.get(dimension).getOrDefault(pos, null));
+      BlockPos cachePos = this.normalizeContainerPos(pos);
+      Optional<ContainerCache> cache = Optional.ofNullable(this.containerCaches.get(dimension).getOrDefault(cachePos, null));
       if (cache.isPresent() && !this.isContainerCacheValid(dimension, cache.get())) {
-         this.containerCaches.get(dimension).remove(pos);
+         this.containerCaches.get(dimension).remove(cachePos);
          return Optional.empty();
       } else {
          return cache;
       }
+   }
+
+   public void markContainerOpened(BlockPos pos, ContainerType type) {
+      if (type == null || type == ContainerType.EMPTY) {
+         return;
+      }
+
+      Dimension dimension = WorldHelper.getCurrentDimension();
+      BlockPos cachePos = this.normalizeContainerPos(pos);
+      this.containerCaches.get(dimension).computeIfAbsent(cachePos, key -> new ContainerCache(dimension, key, type));
    }
 
    public Optional<ContainerCache> getContainerAtPosition(BlockPos pos) {

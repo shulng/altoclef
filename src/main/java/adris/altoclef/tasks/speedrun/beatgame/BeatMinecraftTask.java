@@ -74,10 +74,12 @@ import baritone.api.utils.input.Input;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
@@ -164,6 +166,9 @@ public class BeatMinecraftTask extends Task {
    private int cachedFilledPortalFrames = 0;
    private boolean enterindEndPortal = false;
    private Task lootTask;
+   private BlockPos cachedLootChestPos = null;
+   private LootContainerTask cachedLootTask = null;
+   private final Set<BlockPos> completedLootChests = new HashSet<>();
    private boolean collectingEyes;
    private boolean escapingDragonsBreath = false;
    private Task getBedTask;
@@ -571,13 +576,22 @@ public class BeatMinecraftTask extends Task {
       }, a -> true, false, false, true));
       this.gatherResources.add(new ActionPriorityTask(m -> {
          Pair<Task, Double> pair = new Pair<>(null, Double.NEGATIVE_INFINITY);
+         this.updateCompletedLootChest();
+         if (this.cachedLootTask != null) {
+            pair.setLeft(this.cachedLootTask);
+            pair.setRight(Double.POSITIVE_INFINITY);
+            return pair;
+         }
+
          Optional<BlockPos> chest = this.locateClosestUnopenedChest(mod);
          if (chest.isEmpty()) {
             return pair;
          }
 
          if (LookHelper.cleanLineOfSight(mod.getPlayer(), chest.get(), 10.0) && chest.get().closerToCenterThan(mod.getPlayer().getEyePosition(), 5.0)) {
-            pair.setLeft(new LootContainerTask(chest.get(), this.lootableItems(mod), noCurseOfBinding));
+            this.cachedLootChestPos = chest.get();
+            this.cachedLootTask = new LootContainerTask(chest.get(), this.lootableItems(mod), noCurseOfBinding);
+            pair.setLeft(this.cachedLootTask);
             pair.setRight(Double.POSITIVE_INFINITY);
          }
 
@@ -905,28 +919,29 @@ public class BeatMinecraftTask extends Task {
    }
 
    private Optional<BlockPos> locateClosestUnopenedChest(AltoClef mod) {
-      return !WorldHelper.getCurrentDimension().equals(Dimension.OVERWORLD)
+      Optional<BlockPos> nearest = !WorldHelper.getCurrentDimension().equals(Dimension.OVERWORLD)
          ? Optional.empty()
          : mod.getBlockScanner()
             .getNearestBlock(
                blockPos -> {
-                  if (this.blacklistedChests.contains(blockPos)) {
+                  BlockPos chestPos = this.chestAnchor(blockPos);
+                  if (this.blacklistedChests.contains(chestPos) || this.completedLootChests.contains(chestPos)) {
                      return false;
                   } else {
-                     boolean isUnopenedChest = WorldHelper.isUnopenedChest(blockPos);
-                     boolean isWithinDistance = mod.getPlayer().blockPosition().closerThan(blockPos, 150.0);
-                     boolean isLootableChest = this.canBeLootablePortalChest(mod, blockPos);
-                     Optional<BlockPos> nearestSpawner = mod.getBlockScanner().getNearestBlock(WorldHelper.toVec3d(blockPos), Blocks.SPAWNER);
-                     if (nearestSpawner.isPresent() && nearestSpawner.get().closerThan(blockPos, 6.0)) {
-                        this.blacklistedChests.add(blockPos);
+                     boolean isUnopenedChest = WorldHelper.isUnopenedChest(chestPos);
+                     boolean isWithinDistance = mod.getPlayer().blockPosition().closerThan(chestPos, 150.0);
+                     boolean isLootableChest = this.canBeLootablePortalChest(mod, chestPos);
+                     Optional<BlockPos> nearestSpawner = mod.getBlockScanner().getNearestBlock(WorldHelper.toVec3d(chestPos), Blocks.SPAWNER);
+                     if (nearestSpawner.isPresent() && nearestSpawner.get().closerThan(chestPos, 6.0)) {
+                        this.blacklistedChests.add(chestPos);
                         return false;
                      } else {
                         AABB box = new AABB(
-                           blockPos.getX() - 5, blockPos.getY() - 5, blockPos.getZ() - 5, blockPos.getX() + 5, blockPos.getY() + 5, blockPos.getZ() + 5
+                           chestPos.getX() - 5, chestPos.getY() - 5, chestPos.getZ() - 5, chestPos.getX() + 5, chestPos.getY() + 5, chestPos.getZ() + 5
                         );
                         Stream<BlockState> states = BlockPos.betweenClosedStream(box).map(pos -> mod.getWorld().getBlockState(pos));
                         if (states.anyMatch(state -> state.getBlock().equals(Blocks.WATER))) {
-                           this.blacklistedChests.add(blockPos);
+                           this.blacklistedChests.add(chestPos);
                            return false;
                         } else {
                            Debug.logInternal("isUnopenedChest: " + isUnopenedChest);
@@ -939,6 +954,23 @@ public class BeatMinecraftTask extends Task {
                },
                Blocks.CHEST
             );
+      return nearest.map(this::chestAnchor);
+   }
+
+   private BlockPos chestAnchor(BlockPos pos) {
+      BlockPos leftChest = WorldHelper.getChestLeft(pos);
+      return leftChest != null ? leftChest : pos;
+   }
+
+   private void updateCompletedLootChest() {
+      if (this.cachedLootTask != null && this.cachedLootTask.hasFinishedLooting()) {
+         if (this.cachedLootChestPos != null) {
+            this.completedLootChests.add(this.chestAnchor(this.cachedLootChestPos));
+         }
+
+         this.cachedLootChestPos = null;
+         this.cachedLootTask = null;
+      }
    }
 
    @Override
@@ -1837,6 +1869,7 @@ public class BeatMinecraftTask extends Task {
    }
 
    private Task getEyesOfEnderTask(AltoClef mod, int targetEyes) {
+      this.updateCompletedLootChest();
       if (mod.getEntityTracker().itemDropped(Items.ENDER_EYE)) {
          this.setDebugState("Picking up Dropped Eyes");
          return new PickupDroppedItemTask(Items.ENDER_EYE, targetEyes);
@@ -1933,6 +1966,16 @@ public class BeatMinecraftTask extends Task {
                   this.prevLastGather = this.lastGather;
                   this.lastGather = toGather;
                   Task task = toGather.getTask(mod);
+                  if (sameTask && task != null && task.equals(this.lastTask)) {
+                     if (!isTaskRunning(mod, this.lastTask)) {
+                        this.lastGather = null;
+                        this.lastTask = null;
+                        return null;
+                     }
+
+                     return this.lastTask;
+                  }
+
                   if (!sameTask) {
                      if (this.lastTask instanceof SmeltInFurnaceTask && !(task instanceof SmeltInFurnaceTask) && !mod.getItemStorage().hasItem(Items.FURNACE)) {
                         this.pickupFurnace = true;

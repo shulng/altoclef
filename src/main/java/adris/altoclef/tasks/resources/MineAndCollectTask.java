@@ -172,7 +172,7 @@ public class MineAndCollectTask extends ResourceTask {
       @Override
       protected Optional<Object> getClosestTo(AltoClef mod, Vec3 pos) {
          Tuple<Double, Optional<BlockPos>> closestBlock = getClosestBlock(mod, pos, this.blacklist, this._blocks);
-         Tuple<Double, Optional<ItemEntity>> closestDrop = getClosestItemDrop(mod, pos, this._targets);
+         Tuple<Double, Optional<ItemEntity>> closestDrop = getClosestItemDrop(mod, pos, 0.0, this._targets);
          double blockSq = (Double)closestBlock.getA();
          double dropSq = (Double)closestDrop.getA();
          if (mod.getExtraBaritoneSettings().isInteractionPaused()) {
@@ -183,12 +183,18 @@ public class MineAndCollectTask extends ResourceTask {
       }
 
       public static Tuple<Double, Optional<ItemEntity>> getClosestItemDrop(AltoClef mod, Vec3 pos, ItemTarget... items) {
+         return getClosestItemDrop(mod, pos, 10.0, items);
+      }
+
+      public static Tuple<Double, Optional<ItemEntity>> getClosestItemDrop(AltoClef mod, Vec3 pos, double distancePenalty, ItemTarget... items) {
          Optional<ItemEntity> closestDrop = Optional.empty();
          if (mod.getEntityTracker().itemDropped(items)) {
             closestDrop = mod.getEntityTracker().getClosestItemDrop(pos, items);
          }
 
-         return new Tuple(closestDrop.<Double>map(itemEntity -> itemEntity.distanceToSqr(pos) + 10.0).orElse(Double.POSITIVE_INFINITY), closestDrop);
+         return new Tuple(
+            closestDrop.<Double>map(itemEntity -> itemEntity.distanceToSqr(pos) + distancePenalty).orElse(Double.POSITIVE_INFINITY), closestDrop
+         );
       }
 
       public static Tuple<Double, Optional<BlockPos>> getClosestBlock(AltoClef mod, Vec3 pos, Block... blocks) {

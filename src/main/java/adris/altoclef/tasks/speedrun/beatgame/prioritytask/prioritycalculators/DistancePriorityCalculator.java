@@ -12,13 +12,8 @@ public abstract class DistancePriorityCalculator {
    }
 
    public void update(int count) {
-      if (count >= this.minCount) {
-         this.minCountSatisfied = true;
-      }
-
-      if (count >= this.maxCount) {
-         this.maxCountSatisfied = true;
-      }
+      this.minCountSatisfied = count >= this.minCount;
+      this.maxCountSatisfied = count >= this.maxCount;
    }
 
    public double getPriority(double distance) {

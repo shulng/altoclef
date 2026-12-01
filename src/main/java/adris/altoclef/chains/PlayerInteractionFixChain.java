@@ -2,6 +2,8 @@ package adris.altoclef.chains;
 
 import adris.altoclef.AltoClef;
 import adris.altoclef.Debug;
+import adris.altoclef.tasks.container.LootContainerTask;
+import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskChain;
 import adris.altoclef.tasksystem.TaskRunner;
 import adris.altoclef.util.helpers.ItemHelper;
@@ -156,6 +158,13 @@ public class PlayerInteractionFixChain extends TaskChain {
       }
 
       Screen openScreen = Minecraft.getInstance().gui.screen();
+      if (this.isLootingContainer()) {
+         this.mouseMovingButScreenOpenTimeout.reset();
+         this.lastLookRotation = LookHelper.getLookRotation();
+         this.lastScreen = openScreen;
+         return false;
+      }
+
       if (openScreen != this.lastScreen) {
          this.mouseMovingButScreenOpenTimeout.reset();
       }
@@ -178,6 +187,12 @@ public class PlayerInteractionFixChain extends TaskChain {
          this.mouseMovingButScreenOpenTimeout.reset();
          return false;
       }
+   }
+
+   private boolean isLootingContainer() {
+      Task currentTask = AltoClef.getInstance().getUserTaskChain().getCurrentTask();
+      return currentTask != null
+         && currentTask.thisOrChildSatisfies(task -> task instanceof LootContainerTask lootTask && !lootTask.isFinished());
    }
 
    @Override

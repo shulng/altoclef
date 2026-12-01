@@ -190,6 +190,10 @@ public class ItemStorageTracker extends Tracker {
       return this.containers.getContainerAtPosition(pos);
    }
 
+   public void markContainerOpened(BlockPos pos, ContainerType type) {
+      this.containers.markContainerOpened(pos, type);
+   }
+
    public boolean isContainerCached(BlockPos pos) {
       return this.getContainerAtPosition(pos).isPresent();
    }
