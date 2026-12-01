@@ -1902,6 +1902,11 @@ public class BeatMinecraftTask extends Task {
                   this.prevLastGather = null;
                   this.setDebugState("Priority: FORCED, " + this.lastGather);
                   return this.lastTask;
+               } else if (sameTask && toGather.canCache() && !isTaskRunning(mod, this.lastTask)) {
+                  // Let Task.tick stop the finished child before creating a replacement.
+                  this.lastGather = null;
+                  this.lastTask = null;
+                  return null;
                } else if (sameTask && toGather.canCache()) {
                   return this.lastTask;
                } else {

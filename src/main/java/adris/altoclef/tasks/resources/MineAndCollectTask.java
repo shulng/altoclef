@@ -171,7 +171,7 @@ public class MineAndCollectTask extends ResourceTask {
 
       @Override
       protected Optional<Object> getClosestTo(AltoClef mod, Vec3 pos) {
-         Tuple<Double, Optional<BlockPos>> closestBlock = getClosestBlock(mod, pos, this._blocks);
+         Tuple<Double, Optional<BlockPos>> closestBlock = getClosestBlock(mod, pos, this.blacklist, this._blocks);
          Tuple<Double, Optional<ItemEntity>> closestDrop = getClosestItemDrop(mod, pos, this._targets);
          double blockSq = (Double)closestBlock.getA();
          double dropSq = (Double)closestDrop.getA();
@@ -192,8 +192,16 @@ public class MineAndCollectTask extends ResourceTask {
       }
 
       public static Tuple<Double, Optional<BlockPos>> getClosestBlock(AltoClef mod, Vec3 pos, Block... blocks) {
+         return getClosestBlock(mod, pos, Set.of(), blocks);
+      }
+
+      private static Tuple<Double, Optional<BlockPos>> getClosestBlock(AltoClef mod, Vec3 pos, Set<BlockPos> blacklist, Block... blocks) {
          Optional<BlockPos> closestBlock = mod.getBlockScanner()
-            .getNearestBlock(pos, check -> mod.getBlockScanner().isUnreachable(check) ? false : WorldHelper.canBreak(check), blocks);
+            .getNearestBlock(
+               pos,
+               check -> !blacklist.contains(check) && !mod.getBlockScanner().isUnreachable(check) && WorldHelper.canBreak(check),
+               blocks
+            );
          return new Tuple(closestBlock.<Double>map(blockPos -> BlockPosVer.getSquaredDistance(blockPos, pos)).orElse(Double.POSITIVE_INFINITY), closestBlock);
       }
 
@@ -245,7 +253,7 @@ public class MineAndCollectTask extends ResourceTask {
       @Override
       protected boolean isValid(AltoClef mod, Object obj) {
          if (obj instanceof BlockPos b) {
-            return mod.getBlockScanner().isBlockAtPosition(b, this._blocks) && WorldHelper.canBreak(b);
+            return !this.blacklist.contains(b) && mod.getBlockScanner().isBlockAtPosition(b, this._blocks) && WorldHelper.canBreak(b);
          } else if (!(obj instanceof ItemEntity drop)) {
             return false;
          } else {
