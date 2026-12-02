@@ -233,7 +233,7 @@ public class BeatMinecraftTask extends Task {
       this.gatherResources
          .add(
             new CraftItemPriorityTask(
-               300.0, mod.getCraftingRecipeTracker().getFirstRecipeTarget(Items.BUCKET, 2), a -> itemStorage.getItemCount(Items.IRON_INGOT) >= 6
+               300.0, this.getRecipeTarget(Items.BUCKET, 2), a -> itemStorage.getItemCount(Items.IRON_INGOT) >= 6
             )
          );
       this.gatherResources
@@ -443,7 +443,11 @@ public class BeatMinecraftTask extends Task {
    }
 
    private RecipeTarget getRecipeTarget(Item item) {
-      ResourceTask task = TaskCatalogue.getItemTask(item, 1);
+      return this.getRecipeTarget(item, 1);
+   }
+
+   private RecipeTarget getRecipeTarget(Item item, int count) {
+      ResourceTask task = TaskCatalogue.getItemTask(item, count);
       if (task instanceof CraftInTableTask craftInTableTask) {
          return craftInTableTask.getRecipeTargets()[0];
       } else if (task instanceof CraftInInventoryTask craftInInventoryTask) {

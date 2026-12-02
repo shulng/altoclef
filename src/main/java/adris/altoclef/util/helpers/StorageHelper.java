@@ -516,11 +516,8 @@ public class StorageHelper {
                   List<Slot> slotsWithItem = mod.getItemStorage().getSlotsWithItemPlayerInventory(false, needs.getMatches());
                   AbstractContainerMenu screen = mod.getPlayer().containerMenu;
                   if (screen instanceof InventoryMenu || screen instanceof CraftingMenu) {
-                     boolean bigCrafting = screen instanceof CraftingMenu;
-                     boolean bigRecipe = recipe.isBig();
-
-                     for (int craftSlotIndex = 0; craftSlotIndex < (bigCrafting ? 9 : 4); craftSlotIndex++) {
-                        Slot craftSlot = bigCrafting ? CraftingTableSlot.getInputSlot(craftSlotIndex, bigRecipe) : PlayerSlot.getCraftInputSlot(craftSlotIndex);
+                     Slot[] craftingSlots = screen instanceof CraftingMenu ? CraftingTableSlot.INPUT_SLOTS : PlayerSlot.CRAFT_INPUT_SLOTS;
+                     for (Slot craftSlot : craftingSlots) {
                         ItemStack stack = getItemStackInSlot(craftSlot);
                         if (needs.matches(stack.getItem())) {
                            slotsWithItem.add(craftSlot);

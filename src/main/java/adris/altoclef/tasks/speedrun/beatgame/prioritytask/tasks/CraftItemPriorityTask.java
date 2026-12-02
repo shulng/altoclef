@@ -7,7 +7,7 @@ import adris.altoclef.tasks.container.CraftInTableTask;
 import adris.altoclef.tasks.speedrun.beatgame.BeatMinecraftTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.RecipeTarget;
-import adris.altoclef.util.helpers.CraftingHelper;
+import adris.altoclef.util.helpers.StorageHelper;
 import java.util.function.Function;
 
 public class CraftItemPriorityTask extends PriorityTask {
@@ -58,7 +58,7 @@ public class CraftItemPriorityTask extends PriorityTask {
 
    @Override
    public boolean needCraftingOnStart(AltoClef mod) {
-      return CraftingHelper.canCraftItemNow(mod, this.recipeTarget.getOutputItem());
+      return StorageHelper.hasRecipeMaterialsOrTarget(mod, this.recipeTarget);
    }
 
    public boolean isSatisfied() {
