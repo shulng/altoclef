@@ -2,10 +2,12 @@ package adris.altoclef.util.baritone;
 
 import adris.altoclef.util.time.TimerGame;
 import java.lang.reflect.Type;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 
 public class CachedProjectile {
    private final TimerGame lastCache = new TimerGame(2.0);
+   public Projectile entity;
    public Vec3 velocity;
    public Vec3 position;
    public double gravity;

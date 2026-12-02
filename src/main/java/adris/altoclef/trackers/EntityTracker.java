@@ -242,7 +242,7 @@ public class EntityTracker extends Tracker {
    public List<CachedProjectile> getProjectiles() {
       this.ensureUpdated();
       synchronized (BaritoneHelper.MINECRAFT_LOCK) {
-         return this.projectiles;
+         return List.copyOf(this.projectiles);
       }
    }
 
@@ -350,6 +350,7 @@ public class EntityTracker extends Tracker {
                            && !(projEntity instanceof ThrownEnderpearl)
                            && !(projEntity instanceof ThrownExperienceBottle)
                            && !inGround) {
+                           proj.entity = projEntity;
                            proj.position = projEntity.position();
                            proj.velocity = projEntity.getDeltaMovement();
                            proj.gravity = ProjectileHelper.hasGravity(projEntity) ? 0.05F : 0.0;

@@ -1,72 +1,37 @@
 package adris.altoclef.control;
 
 import adris.altoclef.AltoClef;
-import adris.altoclef.multiversion.item.ItemHelper;
-import adris.altoclef.multiversion.item.ItemVer;
-import adris.altoclef.multiversion.versionedfields.Entities;
-import adris.altoclef.util.helpers.LookHelper;
-import adris.altoclef.util.helpers.StlHelper;
-import adris.altoclef.util.helpers.StorageHelper;
-import adris.altoclef.util.helpers.WorldHelper;
-import adris.altoclef.util.slots.PlayerSlot;
-import adris.altoclef.util.slots.Slot;
-import baritone.api.utils.input.Input;
+import adris.altoclef.Debug;
+import adris.altoclef.tasks.entity.AbstractKillEntityTask;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.boss.wither.WitherBoss;
-import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.monster.Zoglin;
-import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
-import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
-import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 public class KillAura {
-   private final List<Entity> targets = new ArrayList<>();
-   boolean shielding = false;
+   private static final int FIREBALL_RETRY_TICKS = 3;
+   private final List<Mob> targets = new ArrayList<>();
+   private final List<LargeFireball> fireballs = new ArrayList<>();
    private double forceFieldRange = Double.POSITIVE_INFINITY;
-   private Entity forceHit = null;
+   private int lockedTargetId = -1;
+   private int lastFireballId = -1;
+   private int lastFireballAttackTick;
    public boolean attackedLastTick = false;
-
-   public static void equipWeapon(AltoClef mod) {
-      List<ItemStack> invStacks = mod.getItemStorage().getItemStacksPlayerInventory(true);
-      if (!invStacks.isEmpty()) {
-         float handDamage = Float.NEGATIVE_INFINITY;
-
-         for (ItemStack invStack : invStacks) {
-            if (ItemHelper.isWeapon(invStack.getItem())) {
-               float itemDamage = ItemHelper.weaponDamage(invStack.getItem());
-               Item handItem = StorageHelper.getItemStackInSlot(PlayerSlot.getEquipSlot()).getItem();
-               if (ItemHelper.isWeapon(handItem)) {
-                  handDamage = ItemHelper.weaponDamage(handItem);
-               }
-
-               if (itemDamage > handDamage) {
-                  mod.getSlotHandler().forceEquipItem(invStack.getItem());
-               } else {
-                  mod.getSlotHandler().forceEquipItem(handItem);
-               }
-            }
-         }
-      }
-   }
 
    public void tickStart() {
       this.targets.clear();
-      this.forceHit = null;
+      this.fireballs.clear();
       this.attackedLastTick = false;
    }
 
    public void applyAura(Entity entity) {
-      this.targets.add(entity);
-      if (entity instanceof LargeFireball) {
-         this.forceHit = entity;
+      if (entity instanceof LargeFireball fireball) {
+         this.fireballs.add(fireball);
+      } else if (entity instanceof Mob mob) {
+         this.targets.add(mob);
       }
    }
 
@@ -74,180 +39,115 @@ public class KillAura {
       this.forceFieldRange = range;
    }
 
-   public void tickEnd(AltoClef mod) {
-      Optional<Entity> entities = this.targets.stream().min(StlHelper.compareValues(entity -> entity.distanceToSqr(mod.getPlayer())));
-      if (entities.isPresent()
-         && !mod.getEntityTracker().entityFound(ThrownSplashPotion.class)
-         && (
-            Double.isInfinite(this.forceFieldRange)
-               || entities.get().distanceToSqr(mod.getPlayer()) < this.forceFieldRange * this.forceFieldRange
-               || entities.get().distanceToSqr(mod.getPlayer()) < 40.0
-         )
-         && !mod.getMLGBucketChain().isFalling(mod)
-         && mod.getMLGBucketChain().doneMLG()
-         && !mod.getMLGBucketChain().isChorusFruiting()) {
-         PlayerSlot offhandSlot = PlayerSlot.OFFHAND_SLOT;
-         ItemStack offhandItem = StorageHelper.getItemStackInSlot(offhandSlot);
-         if (entities.get().getClass() != Creeper.class
-            && entities.get().getClass() != Hoglin.class
-            && entities.get().getClass() != Zoglin.class
-            && entities.get().getClass() != Entities.WARDEN
-            && entities.get().getClass() != WitherBoss.class
-            && (mod.getItemStorage().hasItem(Items.SHIELD) || mod.getItemStorage().hasItemInOffhand(Items.SHIELD))
-            && !mod.getPlayer().getCooldowns().isOnCooldown(offhandItem)
-            && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
-            LookHelper.lookAt(mod, entities.get().getEyePosition());
-            ItemStack shieldSlot = StorageHelper.getItemStackInSlot(PlayerSlot.OFFHAND_SLOT);
-            if (shieldSlot.getItem() != Items.SHIELD) {
-               mod.getSlotHandler().forceEquipItemToOffhand(Items.SHIELD);
-            } else if (!WorldHelper.isSurroundedByHostiles()) {
-               this.startShielding(mod);
-            }
-         }
-
-         this.performDelayedAttack(mod);
-      } else {
-         this.stopShielding(mod);
-      }
-
-      switch (mod.getModSettings().getForceFieldStrategy()) {
-         case OFF:
-         default:
-            break;
-         case FASTEST:
-            this.performFastestAttack(mod);
-            break;
-         case DELAY:
-            this.performDelayedAttack(mod);
-            break;
-         case SMART:
-            if (this.forceHit != null) {
-               this.attack(mod, this.forceHit, true);
-            } else if (!mod.getFoodChain().needsToEat()
-               && !mod.getMLGBucketChain().isFalling(mod)
-               && mod.getMLGBucketChain().doneMLG()
-               && !mod.getMLGBucketChain().isChorusFruiting()) {
-               this.performDelayedAttack(mod);
-            }
+   public void tryDeflectFireball(AltoClef mod) {
+      if (mod.getModSettings().getForceFieldStrategy() != Strategy.OFF && this.deflectFireball(mod, mod.getPlayer())) {
+         this.attackedLastTick = true;
       }
    }
 
-   private void performDelayedAttack(AltoClef mod) {
-      if (!mod.getFoodChain().needsToEat()
-         && !mod.getMLGBucketChain().isFalling(mod)
-         && mod.getMLGBucketChain().doneMLG()
-         && !mod.getMLGBucketChain().isChorusFruiting()) {
-         if (this.forceHit != null) {
-            this.attack(mod, this.forceHit, true);
-         }
-
-         if (this.targets.isEmpty()) {
-            return;
-         }
-
-         Optional<Entity> toHit = this.targets.stream().min(StlHelper.compareValues(entity -> entity.distanceToSqr(mod.getPlayer())));
-         if (mod.getPlayer() == null || mod.getPlayer().getAttackStrengthScale(0.0F) < 1.0F) {
-            return;
-         }
-
-         toHit.ifPresent(entity -> this.attack(mod, entity, true));
+   public void tickEnd(AltoClef mod, Entity preferredTarget) {
+      Strategy strategy = mod.getModSettings().getForceFieldStrategy();
+      LocalPlayer player = mod.getPlayer();
+      if (strategy == Strategy.OFF || player == null) {
+         this.lockedTargetId = -1;
+         return;
       }
-   }
 
-   private void performFastestAttack(AltoClef mod) {
-      if (!mod.getFoodChain().needsToEat()
-         && !mod.getMLGBucketChain().isFalling(mod)
-         && mod.getMLGBucketChain().doneMLG()
-         && !mod.getMLGBucketChain().isChorusFruiting()) {
-         for (Entity entity : this.targets) {
-            this.attack(mod, entity);
-         }
+      if (this.attackedLastTick || player.isUsingItem() || player.isHandsBusy() || mod.getFoodChain().needsToEat()
+         || mod.getMLGBucketChain().isFalling(mod) || !mod.getMLGBucketChain().doneMLG() || mod.getMLGBucketChain().isChorusFruiting()) {
+         return;
       }
-   }
 
-   private void attack(AltoClef mod, Entity entity) {
-      this.attack(mod, entity, false);
-   }
-
-   private void attack(AltoClef mod, Entity entity, boolean equipSword) {
-      if (entity != null) {
-         if (!(entity instanceof LargeFireball)) {
-            double xAim = entity.getX();
-            double yAim = entity.getY() + entity.getBbHeight() / 1.4;
-            double zAim = entity.getZ();
-            LookHelper.lookAt(mod, new Vec3(xAim, yAim, zAim));
-         }
-
-         if (Double.isInfinite(this.forceFieldRange)
-            || entity.distanceToSqr(mod.getPlayer()) < this.forceFieldRange * this.forceFieldRange
-            || entity.distanceToSqr(mod.getPlayer()) < 40.0) {
-            if (entity instanceof LargeFireball) {
-               mod.getControllerExtras().attack(entity);
-            }
-
-            boolean canAttack;
-            if (equipSword) {
-               equipWeapon(mod);
-               canAttack = true;
-            } else {
-               canAttack = mod.getSlotHandler().forceDeequipHitTool();
-            }
-
-            if (canAttack && (mod.getPlayer().onGround() || mod.getPlayer().getDeltaMovement().y() < 0.0 || mod.getPlayer().isInWater())) {
-               this.attackedLastTick = true;
-               mod.getControllerExtras().attack(entity);
-            }
-         }
+      boolean requireFullStrength = strategy != Strategy.FASTEST;
+      if (requireFullStrength && player.getAttackStrengthScale(0.0F) < 1.0F) {
+         return;
       }
+
+      if (!player.onGround() && player.getDeltaMovement().y() >= 0.0 && !player.isInWater()) {
+         return;
+      }
+
+      AttackTarget target = this.selectMobTarget(mod, player, preferredTarget);
+      this.lockedTargetId = target == null ? -1 : target.entity().getId();
+      if (target == null || requireFullStrength && AbstractKillEntityTask.equipWeapon(mod)) {
+         return;
+      }
+
+      this.attackedLastTick = mod.getControllerExtras().attackMelee(target.entity(), target.aim(), requireFullStrength);
    }
 
-   public void startShielding(AltoClef mod) {
-      this.shielding = true;
-      mod.getClientBaritone().getPathingBehavior().requestPause();
-      mod.getExtraBaritoneSettings().setInteractionPaused(true);
-      if (!mod.getPlayer().isBlocking()) {
-         ItemStack handItem = StorageHelper.getItemStackInSlot(PlayerSlot.getEquipSlot());
-         if (ItemVer.isFood(handItem)) {
-            List<ItemStack> spaceSlots = mod.getItemStorage().getItemStacksPlayerInventory(false);
-            if (!spaceSlots.isEmpty()) {
-               for (ItemStack spaceSlot : spaceSlots) {
-                  if (spaceSlot.isEmpty()) {
-                     mod.getSlotHandler().clickSlot(PlayerSlot.getEquipSlot(), 0, ContainerInput.QUICK_MOVE);
-                     return;
-                  }
-               }
-            }
+   private boolean deflectFireball(AltoClef mod, LocalPlayer player) {
+      if (this.fireballs.isEmpty() || !mod.getControllerExtras().canMeleeAttack(false)) {
+         return false;
+      }
 
-            Optional<Slot> garbage = StorageHelper.getGarbageSlot(mod);
-            garbage.ifPresent(slot -> mod.getSlotHandler().forceEquipItem(StorageHelper.getItemStackInSlot(slot).getItem()));
+      Vec3 eyes = player.getEyePosition();
+      AttackTarget closest = null;
+      double closestDistance = Double.POSITIVE_INFINITY;
+      int elapsedTicks = player.tickCount - this.lastFireballAttackTick;
+      for (LargeFireball fireball : this.fireballs) {
+         double distance = fireball.getBoundingBox().distanceToSqr(eyes);
+         if (distance >= closestDistance || fireball.getOwner() == player
+            || (fireball.getId() == this.lastFireballId && elapsedTicks >= 0 && elapsedTicks < FIREBALL_RETRY_TICKS)
+            || fireball.getDeltaMovement().dot(eyes.subtract(fireball.position())) < 0.0) {
+            continue;
+         }
+
+         AttackTarget target = getAttackTarget(mod, fireball);
+         if (target != null) {
+            closest = target;
+            closestDistance = distance;
          }
       }
 
-      mod.getInputControls().hold(Input.SNEAK);
-      mod.getInputControls().hold(Input.CLICK_RIGHT);
+      if (closest == null || !mod.getControllerExtras().attackMelee(closest.entity(), closest.aim(), false)) {
+         return false;
+      }
+
+      this.lastFireballId = closest.entity().getId();
+      this.lastFireballAttackTick = player.tickCount;
+      Debug.logInternal("Attempted fireball deflection at client tick %d", player.tickCount);
+      return true;
    }
 
-   public void stopShielding(AltoClef mod) {
-      if (this.shielding) {
-         ItemStack cursor = StorageHelper.getItemStackInCursorSlot();
-         if (ItemVer.isFood(cursor)) {
-            Optional<Slot> toMoveTo = mod.getItemStorage().getSlotThatCanFitInPlayerInventory(cursor, false).or(() -> StorageHelper.getGarbageSlot(mod));
-            if (toMoveTo.isPresent()) {
-               Slot garbageSlot = toMoveTo.get();
-               mod.getSlotHandler().clickSlot(garbageSlot, 0, ContainerInput.PICKUP);
-            }
+   private AttackTarget selectMobTarget(AltoClef mod, LocalPlayer player, Entity preferredTarget) {
+      if (preferredTarget instanceof Mob && !mod.getBehaviour().shouldExcludeFromForcefield(preferredTarget)) {
+         AttackTarget preferred = getAttackTarget(mod, preferredTarget);
+         if (preferred != null) {
+            return preferred;
+         }
+      }
+
+      Vec3 eyes = player.getEyePosition();
+      AttackTarget closest = null;
+      double closestDistance = Double.POSITIVE_INFINITY;
+      double rangeSquared = this.forceFieldRange * this.forceFieldRange;
+      for (Mob mob : this.targets) {
+         double distance = mob.getBoundingBox().distanceToSqr(eyes);
+         boolean locked = mob.getId() == this.lockedTargetId;
+         if (distance > rangeSquared || !locked && distance >= closestDistance) {
+            continue;
          }
 
-         mod.getInputControls().release(Input.SNEAK);
-         mod.getInputControls().release(Input.CLICK_RIGHT);
-         mod.getInputControls().release(Input.JUMP);
-         mod.getExtraBaritoneSettings().setInteractionPaused(false);
-         this.shielding = false;
+         AttackTarget target = getAttackTarget(mod, mob);
+         if (target != null) {
+            if (locked) {
+               return target;
+            }
+
+            closest = target;
+            closestDistance = distance;
+         }
       }
+
+      return closest;
    }
 
-   public boolean isShielding() {
-      return this.shielding;
+   private static AttackTarget getAttackTarget(AltoClef mod, Entity entity) {
+      return mod.getControllerExtras().getMeleeAttackPoint(entity).map(aim -> new AttackTarget(entity, aim)).orElse(null);
+   }
+
+   private record AttackTarget(Entity entity, Vec3 aim) {
    }
 
    public enum Strategy {

@@ -1,12 +1,11 @@
 package adris.altoclef.tasks.entity;
 
 import adris.altoclef.AltoClef;
+import adris.altoclef.control.PlayerExtraController;
 import adris.altoclef.multiversion.item.ItemHelper;
 import adris.altoclef.tasksystem.Task;
-import adris.altoclef.util.helpers.LookHelper;
-import adris.altoclef.util.helpers.StorageHelper;
-import adris.altoclef.util.slots.PlayerSlot;
-import java.util.List;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -16,7 +15,7 @@ public abstract class AbstractKillEntityTask extends AbstractDoToEntityTask {
    private static final double CONSIDER_COMBAT_RANGE = 10.0;
 
    protected AbstractKillEntityTask() {
-      this(10.0, 2.0);
+      this(CONSIDER_COMBAT_RANGE, OTHER_FORCE_FIELD_RANGE);
    }
 
    protected AbstractKillEntityTask(double combatGuardLowerRange, double combatGuardLowerFieldRadius) {
@@ -28,15 +27,11 @@ public abstract class AbstractKillEntityTask extends AbstractDoToEntityTask {
    }
 
    public static Item bestWeapon(AltoClef mod) {
-      List<ItemStack> invStacks = mod.getItemStorage().getItemStacksPlayerInventory(true);
-      Item bestItem = StorageHelper.getItemStackInSlot(PlayerSlot.getEquipSlot()).getItem();
-      float bestDamage = Float.NEGATIVE_INFINITY;
-      if (ItemHelper.isWeapon(bestItem)) {
-         bestDamage = ItemHelper.weaponDamage(bestItem);
-      }
-
-      for (ItemStack invStack : invStacks) {
-         if (ItemHelper.isWeapon(invStack.getItem())) {
+      ItemStack held = mod.getPlayer().getMainHandItem();
+      Item bestItem = held.getItem();
+      float bestDamage = isMeleeWeapon(held) ? ItemHelper.weaponDamage(bestItem) : Float.NEGATIVE_INFINITY;
+      for (ItemStack invStack : mod.getItemStorage().getItemStacksPlayerInventory(false)) {
+         if (isMeleeWeapon(invStack)) {
             float itemDamage = ItemHelper.weaponDamage(invStack.getItem());
             if (itemDamage > bestDamage) {
                bestItem = invStack.getItem();
@@ -48,25 +43,45 @@ public abstract class AbstractKillEntityTask extends AbstractDoToEntityTask {
       return bestItem;
    }
 
+   private static boolean isMeleeWeapon(ItemStack stack) {
+      return ItemHelper.isWeapon(stack.getItem()) && !stack.has(DataComponents.PIERCING_WEAPON);
+   }
+
    public static boolean equipWeapon(AltoClef mod) {
       Item bestWeapon = bestWeapon(mod);
-      Item equipedWeapon = StorageHelper.getItemStackInSlot(PlayerSlot.getEquipSlot()).getItem();
-      if (bestWeapon != null && bestWeapon != equipedWeapon) {
-         mod.getSlotHandler().forceEquipItem(bestWeapon);
-         return true;
-      } else {
-         return false;
-      }
+      return bestWeapon != mod.getPlayer().getMainHandItem().getItem() && mod.getSlotHandler().forceEquipItem(bestWeapon);
+   }
+
+   @Override
+   public boolean isFinished() {
+      AltoClef mod = AltoClef.getInstance();
+      return AltoClef.inGame() && this.getEntityTarget(mod)
+         .filter(entity -> !entity.isAlive() || entity.level() != mod.getWorld() || !mod.getEntityTracker().isEntityReachable(entity))
+         .isPresent();
+   }
+
+   @Override
+   protected double getInteractionReach(AltoClef mod) {
+      return mod.getControllerExtras().getMeleeReach();
+   }
+
+   @Override
+   protected boolean shouldRepositionAtCloseRange() {
+      return true;
+   }
+
+   @Override
+   protected boolean canInteractWithEntity(AltoClef mod, Entity entity, double reach) {
+      return mod.getControllerExtras().getMeleeAttackPoint(entity).isPresent();
    }
 
    @Override
    protected Task onEntityInteract(AltoClef mod, Entity entity) {
-      if (!equipWeapon(mod)) {
-         float hitProg = mod.getPlayer().getAttackStrengthScale(0.0F);
-         if (hitProg >= 1.0F && (mod.getPlayer().onGround() || mod.getPlayer().getDeltaMovement().y() < 0.0 || mod.getPlayer().isInWater())) {
-            LookHelper.lookAt(mod, entity.getEyePosition());
-            mod.getControllerExtras().attack(entity);
-         }
+      LocalPlayer player = mod.getPlayer();
+      PlayerExtraController controller = mod.getControllerExtras();
+      if (!player.isUsingItem() && (player.onGround() || player.getDeltaMovement().y() < 0.0 || player.isInWater())
+         && !equipWeapon(mod) && controller.canMeleeAttack(true)) {
+         controller.getMeleeAttackPoint(entity).ifPresent(aim -> controller.attackMelee(entity, aim, true));
       }
 
       return null;

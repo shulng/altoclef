@@ -69,7 +69,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
          this.progress.reset();
       }
 
-      Optional<Entity> checkEntity = this.getEntityTarget(mod);
+      Optional<Entity> checkEntity = this.getEntityTarget(mod).filter(Entity::isAlive);
       if (checkEntity.isEmpty()) {
          mod.getMobDefenseChain().resetTargetEntity();
          mod.getMobDefenseChain().resetForceField();
@@ -79,8 +79,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
 
       if (checkEntity.isPresent()) {
          Entity entity = checkEntity.get();
-         double playerReach = mod.getModSettings().getEntityReachRange();
-         EntityHitResult result = LookHelper.raycast(mod.getPlayer(), entity, playerReach);
+         double playerReach = this.getInteractionReach(mod);
          double sqDist = entity.distanceToSqr(mod.getPlayer());
          if (sqDist < this.combatGuardLowerRange * this.combatGuardLowerRange) {
             mod.getMobDefenseChain().setForceFieldRange(this.combatGuardLowerFieldRadius);
@@ -88,26 +87,24 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             mod.getMobDefenseChain().resetForceField();
          }
 
-         double maintainDistance = this.maintainDistance >= 0.0 ? this.maintainDistance : playerReach - 1.0;
+         double maintainDistance = this.maintainDistance >= 0.0 ? this.maintainDistance : Math.max(0.0, playerReach - 1.0);
          boolean tooClose = sqDist < maintainDistance * maintainDistance;
-         if (tooClose && !mod.getClientBaritone().getCustomGoalProcess().isActive()) {
+         boolean canReposition = this.maintainDistance < 0.0 && this.shouldRepositionAtCloseRange();
+         if (tooClose && !canReposition && !mod.getClientBaritone().getCustomGoalProcess().isActive()) {
             mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(maintainDistance, new BlockPos[]{entity.blockPosition()}));
          }
 
-         if (mod.getControllerExtras().inRange(entity)
-            && result != null
-            && result.getType() == Type.ENTITY
-            && !mod.getFoodChain().needsToEat()
+         if (!mod.getFoodChain().needsToEat()
             && !mod.getMLGBucketChain().isFalling(mod)
             && mod.getMLGBucketChain().doneMLG()
             && !mod.getMLGBucketChain().isChorusFruiting()
             && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()
-            && mod.getPlayer().onGround()) {
+            && this.canInteractWithEntity(mod, entity, playerReach)) {
             this.progress.reset();
             return this.onEntityInteract(mod, entity);
          }
 
-         if (!tooClose) {
+         if (!tooClose || canReposition) {
             this.setDebugState("Approaching target");
             if (!this.progress.check(mod)) {
                this.progress.reset();
@@ -115,7 +112,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                mod.getEntityTracker().requestEntityUnreachable(entity);
             }
 
-            return new GetToEntityTask(entity, maintainDistance);
+            return new GetToEntityTask(entity, tooClose ? Math.min(1.0, maintainDistance) : maintainDistance);
          }
       }
 
@@ -129,6 +126,23 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
 
       this.wanderTask = new TimeoutWanderTask();
       return this.wanderTask;
+   }
+
+   protected double getInteractionReach(AltoClef mod) {
+      return mod.getModSettings().getEntityReachRange();
+   }
+
+   protected boolean shouldRepositionAtCloseRange() {
+      return false;
+   }
+
+   protected boolean canInteractWithEntity(AltoClef mod, Entity entity, double reach) {
+      if (!mod.getPlayer().onGround() || !mod.getControllerExtras().inRange(entity)) {
+         return false;
+      }
+
+      EntityHitResult hit = LookHelper.raycast(mod.getPlayer(), entity, reach);
+      return hit != null && hit.getType() == Type.ENTITY;
    }
 
    @Override
