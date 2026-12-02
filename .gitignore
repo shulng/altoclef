@@ -5,6 +5,7 @@
 
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
+!libs/maven/cabaletta/baritone-unoptimized-fabric/1.20.0/baritone-unoptimized-fabric-1.20.0.jar
 
 *.bat
 !gradlew.bat

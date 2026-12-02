@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>cabaletta</groupId>
+    <artifactId>baritone-unoptimized-fabric</artifactId>
+    <version>1.20.0</version>
+    <packaging>jar</packaging>
+    <name>Baritone unoptimized Fabric</name>
+    <description>Full Baritone build for Minecraft 26.3</description>
+    <url>https://github.com/cabaletta/baritone</url>
+    <licenses>
+        <license>
+            <name>GNU Lesser General Public License v3.0</name>
+            <url>https://www.gnu.org/licenses/lgpl-3.0.html</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+</project>

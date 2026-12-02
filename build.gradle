@@ -19,6 +19,10 @@ repositories {
         name = 'babbaj-repo'
         url = 'https://babbaj.github.io/maven/'
     }
+    maven {
+        name = 'vendored-baritone'
+        url = uri('libs/maven')
+    }
 }
 
 dependencies {
@@ -40,10 +44,10 @@ dependencies {
 
     implementation 'dev.babbaj:nether-pathfinder:1.5'
 
-    // Prebuilt Baritone for MC 26.3 (cabaletta v1.20.0 release).
-    // Override with -PbaritoneJar=/path/to/baritone-unoptimized-fabric-1.20.0.jar
-    def baritoneJar = findProperty('baritoneJar') ?: "${rootProject.projectDir}/../baritone-26.3/dist/baritone-unoptimized-fabric-1.20.0.jar"
-    modImplementation files(baritoneJar)
+    // Vendored Baritone for MC 26.3 (cabaletta v1.20.0).
+    // It is nested into the Altoclef jar so no separate installation is needed.
+    modImplementation 'cabaletta:baritone-unoptimized-fabric:1.20.0'
+    include 'cabaletta:baritone-unoptimized-fabric:1.20.0'
 
     include(implementation(annotationProcessor("io.github.llamalad7:mixinextras-fabric:0.3.5")))
 }

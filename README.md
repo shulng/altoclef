@@ -12,22 +12,19 @@ An automated port of MiranCZ/Altoclef from Minecraft 1.21.1 Yarn to Minecraft 26
 - Minecraft 26.3
 - Fabric Loader 0.20.1
 - Fabric API 0.167.0+26.3
-- Full Baritone 26.3 jar: `baritone-unoptimized-fabric-1.20.0.jar`
 
-Do not use the API-only Baritone jar.
+Baritone 1.20.0 is bundled and does not need to be installed separately.
 
 ## Build
 
-Pass the full Baritone jar path:
-
 ```bash
-./gradlew clean build -PbaritoneJar=/path/to/baritone-unoptimized-fabric-1.20.0.jar
+./gradlew clean build
 ```
 
 Windows:
 
 ```powershell
-.\gradlew.bat clean build "-PbaritoneJar=C:\path\to\baritone-unoptimized-fabric-1.20.0.jar"
+.\gradlew.bat clean build
 ```
 
 Output:
@@ -36,11 +33,11 @@ Output:
 build/libs/altoclef-0.19-26.3.jar
 ```
 
-Jackson and MixinExtras are bundled. Baritone remains an external dependency.
+Jackson, MixinExtras, and Baritone are bundled into the output jar.
 
 ## Run
 
-Install Fabric Loader, Fabric API, Baritone, and the built Altoclef jar.
+Install Fabric Loader, Fabric API, and the built Altoclef jar. Do not install a separate Baritone jar.
 
 Start normally through the title screen and then enter a world. Quick-play world launch is not supported because it bypasses Altoclef initialization.
 
@@ -74,8 +71,10 @@ The command prefix is `@`, not `/`. Commands are case-sensitive.
 ```text
 src/          Java sources and resources
 gradle/       Gradle wrapper
+libs/         Vendored Baritone Maven repository
 ```
 
 ## License
 
-Altoclef is MIT-licensed. Baritone is LGPL-3.0 and is not included. See `LICENSE`.
+Altoclef is MIT-licensed. The bundled Baritone 1.20.0 is LGPL-3.0; see
+https://github.com/cabaletta/baritone/blob/v1.20.0/LICENSE.
