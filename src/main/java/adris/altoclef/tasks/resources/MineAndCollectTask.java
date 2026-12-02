@@ -18,6 +18,7 @@ import adris.altoclef.util.progresscheck.MovementProgressChecker;
 import adris.altoclef.util.slots.CursorSlot;
 import adris.altoclef.util.slots.PlayerSlot;
 import adris.altoclef.util.time.TimerGame;
+import baritone.api.utils.input.Input;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -147,7 +148,12 @@ public class MineAndCollectTask extends ResourceTask {
       private final ItemTarget[] _targets;
       private final Set<BlockPos> blacklist = new HashSet<>();
       private final MovementProgressChecker progressChecker = new MovementProgressChecker();
+      private final TimerGame noProgressTimer = new TimerGame(12.0);
+      private final TimerGame pursuitTimer = new TimerGame(3.0);
       private final Task _pickupTask;
+      private double bestDistanceSqr = Double.POSITIVE_INFINITY;
+      private double lastBreakingProgress = -1.0;
+      private Object pursuitTarget;
       private BlockPos miningPos;
 
       public MineOrCollectTask(Block[] blocks, ItemTarget[] targets) {
@@ -171,8 +177,14 @@ public class MineAndCollectTask extends ResourceTask {
 
       @Override
       protected Optional<Object> getClosestTo(AltoClef mod, Vec3 pos) {
+         if (this.pursuitTarget instanceof BlockPos
+            && this.isStillPursuable(mod, this.pursuitTarget)
+            || this.pursuitTarget != null && !this.pursuitTimer.elapsed() && this.isStillPursuable(mod, this.pursuitTarget)) {
+            return Optional.of(this.pursuitTarget);
+         }
+
          Tuple<Double, Optional<BlockPos>> closestBlock = getClosestBlock(mod, pos, this.blacklist, this._blocks);
-         Tuple<Double, Optional<ItemEntity>> closestDrop = getClosestItemDrop(mod, pos, 0.0, this._targets);
+         Tuple<Double, Optional<ItemEntity>> closestDrop = getClosestItemDrop(mod, pos, 5.0, this._targets);
          double blockSq = (Double)closestBlock.getA();
          double dropSq = (Double)closestDrop.getA();
          if (mod.getExtraBaritoneSettings().isInteractionPaused()) {
@@ -219,17 +231,14 @@ public class MineAndCollectTask extends ResourceTask {
       @Override
       protected Task onTick() {
          AltoClef mod = AltoClef.getInstance();
-         if (mod.getClientBaritone().getPathingBehavior().isPathing()) {
-            this.progressChecker.reset();
-         }
 
-         if (this.miningPos != null && !this.progressChecker.check(mod)) {
-            mod.getClientBaritone().getPathingBehavior().forceCancel();
-            Debug.logMessage("Failed to mine block. Suggesting it may be unreachable.");
-            mod.getBlockScanner().requestBlockUnreachable(this.miningPos, 2);
-            this.blacklist.add(this.miningPos);
-            this.miningPos = null;
-            this.progressChecker.reset();
+         if (this.miningPos != null) {
+            this.updateMiningProgress(mod);
+            if (this.noProgressTimer.elapsed()) {
+               this.abandonMiningTarget(mod, "no distance or breaking progress");
+            } else if (!this.progressChecker.check(mod, this.miningPos)) {
+               this.abandonMiningTarget(mod, "failed progress check");
+            }
          }
 
          return super.onTick();
@@ -237,9 +246,15 @@ public class MineAndCollectTask extends ResourceTask {
 
       @Override
       protected Task getGoalTask(Object obj) {
+         if (!obj.equals(this.pursuitTarget)) {
+            this.pursuitTarget = obj;
+            this.pursuitTimer.reset();
+         }
+
          if (!(obj instanceof BlockPos newPos)) {
             if (obj instanceof ItemEntity) {
                this.miningPos = null;
+               this.resetProgressTracking();
                return this._pickupTask;
             } else {
                throw new UnsupportedOperationException(
@@ -248,7 +263,7 @@ public class MineAndCollectTask extends ResourceTask {
             }
          } else {
             if (this.miningPos == null || !this.miningPos.equals(newPos)) {
-               this.progressChecker.reset();
+               this.resetProgressTracking();
             }
 
             this.miningPos = newPos;
@@ -259,10 +274,17 @@ public class MineAndCollectTask extends ResourceTask {
       @Override
       protected boolean isValid(AltoClef mod, Object obj) {
          if (obj instanceof BlockPos b) {
-            return !this.blacklist.contains(b) && mod.getBlockScanner().isBlockAtPosition(b, this._blocks) && WorldHelper.canBreak(b);
+            return !this.blacklist.contains(b)
+               && !mod.getBlockScanner().isUnreachable(b)
+               && mod.getBlockScanner().isBlockAtPosition(b, this._blocks)
+               && WorldHelper.canBreak(b);
          } else if (!(obj instanceof ItemEntity drop)) {
             return false;
          } else {
+            if (!drop.isAlive()) {
+               return false;
+            }
+
             Item item = drop.getItem().getItem();
             if (this._targets != null) {
                for (ItemTarget target : this._targets) {
@@ -278,8 +300,9 @@ public class MineAndCollectTask extends ResourceTask {
 
       @Override
       protected void onStart() {
-         this.progressChecker.reset();
          this.miningPos = null;
+         this.pursuitTarget = null;
+         this.resetProgressTracking();
       }
 
       @Override
@@ -304,6 +327,75 @@ public class MineAndCollectTask extends ResourceTask {
 
       public BlockPos miningPos() {
          return this.miningPos;
+      }
+
+      private void updateMiningProgress(AltoClef mod) {
+         boolean breakingTarget = mod.getControllerExtras().isBreakingBlock()
+            && this.miningPos.equals(mod.getControllerExtras().getBreakingBlockPos());
+         if (breakingTarget) {
+            double progress = mod.getControllerExtras().getBreakingBlockProgress();
+            if (progress > this.lastBreakingProgress + 0.001) {
+               this.noProgressTimer.reset();
+            }
+
+            this.lastBreakingProgress = progress;
+         } else {
+            double distanceSqr = mod.getPlayer().position().distanceToSqr(WorldHelper.toVec3d(this.miningPos));
+            if (distanceSqr < this.bestDistanceSqr - 0.25) {
+               this.bestDistanceSqr = distanceSqr;
+               this.noProgressTimer.reset();
+            }
+         }
+      }
+
+      private void abandonMiningTarget(AltoClef mod, String reason) {
+         if (this.miningPos == null) {
+            return;
+         }
+
+         BlockPos failedPos = this.miningPos;
+         Debug.logMessage("Failed to mine block at " + failedPos.toShortString() + " (" + reason + "). Marking it unreachable.");
+         mod.getClientBaritone().getPathingBehavior().forceCancel();
+         mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, false);
+         mod.getInputControls().release(Input.CLICK_LEFT);
+         mod.getBlockScanner().requestBlockUnreachable(failedPos, 0);
+         this.blacklist.add(failedPos);
+         this.miningPos = null;
+         this.pursuitTarget = null;
+         this.resetProgressTracking();
+      }
+
+      private boolean isStillPursuable(AltoClef mod, Object obj) {
+         if (obj instanceof BlockPos b) {
+            return !this.blacklist.contains(b)
+               && !mod.getBlockScanner().isUnreachable(b)
+               && mod.getBlockScanner().isBlockAtPosition(b, this._blocks)
+               && WorldHelper.canBreak(b);
+         }
+
+         if (obj instanceof ItemEntity drop) {
+            if (!drop.isAlive()) {
+               return false;
+            }
+
+            Item item = drop.getItem().getItem();
+            if (this._targets != null) {
+               for (ItemTarget target : this._targets) {
+                  if (target.matches(item)) {
+                     return true;
+                  }
+               }
+            }
+         }
+
+         return false;
+      }
+
+      private void resetProgressTracking() {
+         this.progressChecker.reset();
+         this.noProgressTimer.reset();
+         this.bestDistanceSqr = Double.POSITIVE_INFINITY;
+         this.lastBreakingProgress = -1.0;
       }
    }
 }

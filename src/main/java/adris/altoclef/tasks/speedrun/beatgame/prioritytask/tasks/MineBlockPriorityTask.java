@@ -59,14 +59,15 @@ public class MineBlockPriorityTask extends PriorityTask {
       super(canCall, shouldForce, canCache, bypassForceCooldown);
       this.toMine = toMine;
       this.droppedItem = droppedItem;
-      this.droppedItemTargets = ItemTarget.of(droppedItem);
+      this.droppedItemTargets = new ItemTarget[]{new ItemTarget(droppedItem, 1)};
       this.miningRequirement = miningRequirement;
       this.prioritySupplier = prioritySupplier;
    }
 
    @Override
    public Task getTask(AltoClef mod) {
-      return new MineAndCollectTask(this.droppedItemTargets, this.toMine, this.miningRequirement);
+      int targetCount = Math.max(1, this.prioritySupplier.maxCount);
+      return new MineAndCollectTask(new ItemTarget(this.droppedItem, targetCount), this.toMine, this.miningRequirement);
    }
 
    @Override

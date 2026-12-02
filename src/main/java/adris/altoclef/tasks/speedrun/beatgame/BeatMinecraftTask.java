@@ -138,6 +138,7 @@ public class BeatMinecraftTask extends Task {
    private final List<BlockPos> blacklistedChests = new LinkedList<>();
    private final TimerGame waterPlacedTimer = new TimerGame(1.5);
    private final TimerGame fortressTimer = new TimerGame(20.0);
+   private final TimerGame dangerousBlockBlacklistTimer = new TimerGame(2.0);
    private final AltoClef mod;
    private PriorityTask lastGather = null;
    private Task lastTask = null;
@@ -1081,8 +1082,9 @@ public class BeatMinecraftTask extends Task {
                && entity instanceof Monster
                && mod.getPlayer().distanceToSqr(entity.position()) < 150.0
                && nearestTracking.get().closerToCenterThan(entity.position(), 30.0)) {
-               Debug.logMessage("Blacklisting dangerous " + block.toString());
+               Debug.logInternal("Blacklisting dangerous " + block.toString());
                mod.getBlockScanner().requestBlockUnreachable(nearestTracking.get(), 0);
+               return;
             }
          }
       }
@@ -1194,7 +1196,8 @@ public class BeatMinecraftTask extends Task {
          }
       }
 
-      if (!ironGearSatisfied && !eyeGearSatisfied) {
+      if (!ironGearSatisfied && !eyeGearSatisfied && this.dangerousBlockBlacklistTimer.elapsed()) {
+         this.dangerousBlockBlacklistTimer.reset();
          this.blackListDangerousBlock(this.mod, Blocks.DEEPSLATE_COAL_ORE);
          this.blackListDangerousBlock(this.mod, Blocks.COAL_ORE);
          this.blackListDangerousBlock(this.mod, Blocks.DEEPSLATE_IRON_ORE);

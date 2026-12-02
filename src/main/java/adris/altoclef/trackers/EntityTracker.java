@@ -343,7 +343,7 @@ public class EntityTracker extends Tracker {
                         CachedProjectile proj = new CachedProjectile();
                         boolean inGround = false;
                         if (entity instanceof AbstractArrow) {
-                           inGround = ((PersistentProjectileEntityAccessor)entity).isInGround();
+                           inGround = ((PersistentProjectileEntityAccessor)entity).callIsInGround();
                         }
 
                         if (!(projEntity instanceof FishingHook)

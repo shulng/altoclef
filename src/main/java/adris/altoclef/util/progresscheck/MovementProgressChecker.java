@@ -28,6 +28,10 @@ public class MovementProgressChecker {
    }
 
    public boolean check(AltoClef mod) {
+      return this.check(mod, null);
+   }
+
+   public boolean check(AltoClef mod, BlockPos expectedBreakingBlock) {
       if (mod.getFoodChain().needsToEat()) {
          this.distanceChecker.reset();
          this.mineChecker.reset();
@@ -35,6 +39,13 @@ public class MovementProgressChecker {
 
       if (mod.getControllerExtras().isBreakingBlock()) {
          BlockPos breakBlock = mod.getControllerExtras().getBreakingBlockPos();
+         if (expectedBreakingBlock != null && !expectedBreakingBlock.equals(breakBlock)) {
+            this.mineChecker.reset();
+            this.lastBreakingBlock = null;
+            this.distanceChecker.setProgress(mod.getPlayer().position());
+            return !this.distanceChecker.failed();
+         }
+
          if (this.lastBreakingBlock != null && WorldHelper.isAir(this.lastBreakingBlock)) {
             this.distanceChecker.reset();
             this.mineChecker.reset();

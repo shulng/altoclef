@@ -1308,6 +1308,8 @@ public class ItemHelper {
                fuelTimeMap.put(item, constant.value());
             }
          }
+         fuelTimeMap.putIfAbsent(Items.COAL, 1600);
+         fuelTimeMap.putIfAbsent(Items.CHARCOAL, 1600);
       }
 
       return fuelTimeMap;

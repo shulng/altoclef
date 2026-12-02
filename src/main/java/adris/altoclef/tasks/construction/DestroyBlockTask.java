@@ -13,6 +13,7 @@ import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.progresscheck.MovementProgressChecker;
 import adris.altoclef.util.slots.Slot;
+import adris.altoclef.util.time.TimerGame;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.pathing.goals.GoalNear;
@@ -33,7 +34,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
    private final MovementProgressChecker stuckCheck = new MovementProgressChecker();
-   private final MovementProgressChecker _moveChecker = new MovementProgressChecker();
+   private final MovementProgressChecker _moveChecker = new MovementProgressChecker(8.0, 0.1, 3.0, 0.001, 1);
+   private final TimerGame shimmyTimer = new TimerGame(5.0);
    private final BlockPos pos;
    Block[] annoyingBlocks = new Block[]{
       Blocks.VINE,
@@ -53,6 +55,7 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
    };
    private Task unstuckTask = null;
    private boolean isMining;
+   private boolean abandoned;
 
    public DestroyBlockTask(BlockPos pos) {
       this.pos = pos;
@@ -145,6 +148,8 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
       mod.getClientBaritone().getPathingBehavior().forceCancel();
       this._moveChecker.reset();
       this.stuckCheck.reset();
+      this.shimmyTimer.reset();
+      this.abandoned = false;
       ItemStack cursorStack = StorageHelper.getItemStackInCursorSlot();
       Debug.logInternal("Cursor stack: " + cursorStack);
       if (!cursorStack.isEmpty()) {
@@ -176,6 +181,10 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
    @Override
    protected Task onTick() {
       AltoClef mod = AltoClef.getInstance();
+      if (this.abandoned) {
+         return null;
+      }
+
       if (mod.getWorld().getBlockState(this.pos).getBlock() == Blocks.WOOL.white()) {
          for (Entity entity : mod.getWorld().entitiesForRendering()) {
             if (entity instanceof Pillager && this.pos.closerToCenterThan(entity.position(), 144.0)) {
@@ -183,10 +192,6 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
                mod.getBlockScanner().requestBlockUnreachable(this.pos, 0);
             }
          }
-      }
-
-      if (mod.getClientBaritone().getPathingBehavior().isPathing()) {
-         this._moveChecker.reset();
       }
 
       if (WorldHelper.isInNetherPortal()) {
@@ -206,27 +211,37 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
          mod.getInputControls().release(Input.MOVE_FORWARD);
       }
 
-      if (this.unstuckTask != null && this.unstuckTask.isActive() && !this.unstuckTask.isFinished() && this.stuckInBlock(mod) != null) {
-         this.setDebugState("Getting unstuck from block.");
-         this.stuckCheck.reset();
-         mod.getClientBaritone().getCustomGoalProcess().onLostControl();
-         mod.getClientBaritone().getExploreProcess().onLostControl();
-         return this.unstuckTask;
+      if (this.unstuckTask != null && this.unstuckTask.isActive() && !this.unstuckTask.isFinished()) {
+         BlockPos stuckBlock = this.stuckInBlock(mod);
+         if (stuckBlock != null) {
+            if (this.shimmyTimer.elapsed()) {
+               this.abandonTarget(mod, "could not escape annoying block");
+               return null;
+            }
+
+            this.setDebugState("Getting unstuck from block.");
+            this.stuckCheck.reset();
+            mod.getClientBaritone().getCustomGoalProcess().onLostControl();
+            mod.getClientBaritone().getExploreProcess().onLostControl();
+            return this.unstuckTask;
+         }
       }
 
-      if (!this._moveChecker.check(mod) || !this.stuckCheck.check(mod)) {
+      boolean moveProgress = this._moveChecker.check(mod, this.pos);
+      boolean notStuck = this.stuckCheck.check(mod, this.pos);
+      if (!moveProgress || !notStuck) {
          BlockPos blockStuck = this.stuckInBlock(mod);
          if (blockStuck != null) {
             this.unstuckTask = this.getFenceUnstuckTask();
+            this.shimmyTimer.reset();
             return this.unstuckTask;
          }
 
          this.stuckCheck.reset();
-      }
-
-      if (!this._moveChecker.check(mod)) {
-         this._moveChecker.reset();
-         mod.getBlockScanner().requestBlockUnreachable(this.pos);
+         if (!moveProgress) {
+            this.abandonTarget(mod, "movement or target mining progress timed out");
+            return null;
+         }
       }
 
       if (!WorldHelper.isSolidBlock(this.pos.above())
@@ -258,14 +273,8 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
          mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, true);
       } else {
          this.setDebugState("Getting to block...");
-         if (this.isMining && mod.getPlayer().isInWater()) {
-            this.setDebugState("We are in water... holding break button");
-            this.isMining = false;
-            mod.getBlockScanner().requestBlockUnreachable(this.pos);
-            mod.getInputControls().hold(Input.CLICK_LEFT);
-         } else {
-            this.isMining = false;
-         }
+         mod.getInputControls().release(Input.CLICK_LEFT);
+         this.isMining = false;
 
          boolean isCloseToMoveBack = this.pos.closerToCenterThan(mod.getPlayer().position(), 2.0);
          if (isCloseToMoveBack) {
@@ -297,6 +306,7 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
       mod.getClientBaritone().getPathingBehavior().forceCancel();
       if (AltoClef.inGame()) {
          mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, false);
+         mod.getInputControls().release(Input.CLICK_LEFT);
          mod.getInputControls().release(Input.SNEAK);
          mod.getInputControls().release(Input.MOVE_BACK);
          mod.getInputControls().release(Input.MOVE_FORWARD);
@@ -318,7 +328,20 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
       BlockState blockState = AltoClef.getInstance().getWorld().getBlockState(this.pos);
       boolean isAir = blockState.isAir();
       Debug.logInternal("Block at position " + this.pos + " is air: " + isAir);
-      return isAir;
+      return this.abandoned || isAir;
+   }
+
+   private void abandonTarget(AltoClef mod, String reason) {
+      if (this.abandoned) {
+         return;
+      }
+
+      this.abandoned = true;
+      Debug.logMessage("Giving up on block at " + this.pos.toShortString() + " (" + reason + "). Marking it unreachable.");
+      mod.getClientBaritone().getPathingBehavior().forceCancel();
+      mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, false);
+      mod.getInputControls().release(Input.CLICK_LEFT);
+      mod.getBlockScanner().requestBlockUnreachable(this.pos, 0);
    }
 
    @Override

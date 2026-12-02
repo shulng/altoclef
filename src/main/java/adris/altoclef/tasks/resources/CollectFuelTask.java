@@ -19,12 +19,16 @@ public class CollectFuelTask extends Task {
    protected void onStart() {
    }
 
+   private int getRequiredCoal() {
+      return (int)Math.ceil(this.targetFuel / 8.0);
+   }
+
    @Override
    protected Task onTick() {
       switch (WorldHelper.getCurrentDimension()) {
          case OVERWORLD:
             this.setDebugState("Collecting coal.");
-            return TaskCatalogue.getItemTask(Items.COAL, (int)Math.ceil(this.targetFuel / 8.0));
+            return TaskCatalogue.getItemTask(Items.COAL, this.getRequiredCoal());
          case END:
             this.setDebugState("Going to overworld, since, well, no more fuel can be found here.");
             return new DefaultGoToDimensionTask(Dimension.OVERWORLD);
@@ -48,7 +52,7 @@ public class CollectFuelTask extends Task {
 
    @Override
    public boolean isFinished() {
-      return AltoClef.getInstance().getItemStorage().getItemCountInventoryOnly(Items.COAL) >= this.targetFuel;
+      return AltoClef.getInstance().getItemStorage().getItemCountInventoryOnly(Items.COAL) >= this.getRequiredCoal();
    }
 
    @Override

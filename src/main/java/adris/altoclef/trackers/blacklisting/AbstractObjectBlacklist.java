@@ -33,12 +33,12 @@ public abstract class AbstractObjectBlacklist<T> {
          }
 
          entry.numberOfFailures = 0;
-         Debug.logMessage("Blacklist RESET: " + item.toString());
+         Debug.logInternal("Blacklist RESET: " + item.toString());
       }
 
       entry.numberOfFailures++;
       entry.numberOfFailuresAllowed = numberOfFailuresAllowed;
-      Debug.logMessage("Blacklist: " + item.toString() + ": Try " + entry.numberOfFailures + " / " + entry.numberOfFailuresAllowed);
+      Debug.logInternal("Blacklist: " + item.toString() + ": Try " + entry.numberOfFailures + " / " + entry.numberOfFailuresAllowed);
    }
 
    protected abstract Vec3 getPos(T var1);
